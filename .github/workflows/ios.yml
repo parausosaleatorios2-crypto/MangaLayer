@@ -1,0 +1,161 @@
+name: iOS – test, archive, IPA
+
+on:
+  push:
+    branches: [ main ]
+    paths: [ "ios/**", "scripts/**", ".github/workflows/ios.yml" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  BUNDLE_ID: com.mangalayer.studio
+  SCHEME: MangaLayer
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select newest Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          echo "Using $XC"; sudo xcode-select -s "$XC"
+          xcodebuild -version
+
+      - name: Generate Xcode project (XcodeGen)
+        working-directory: ios
+        run: |
+          brew install xcodegen >/dev/null
+          xcodegen generate
+          xcodebuild -list -project MangaLayer.xcodeproj
+
+      - name: Resolve Swift Package Manager dependencies
+        working-directory: ios
+        run: xcodebuild -resolvePackageDependencies -project MangaLayer.xcodeproj -scheme "$SCHEME"
+
+      - name: Run unit tests (iOS Simulator)
+        working-directory: ios
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in sorted(d.items(), reverse=True) if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
+          echo "Simulator $UDID"
+          set -o pipefail
+          xcodebuild test -project MangaLayer.xcodeproj -scheme "$SCHEME" -destination "id=$UDID" \
+            -resultBundlePath build/Tests.xcresult CODE_SIGNING_ALLOWED=NO | tee build-test.log | grep -E "Test Case|error:|passed|failed|TEST" || true
+          grep -q "TEST SUCCEEDED" build-test.log || (tail -80 build-test.log; exit 1)
+
+      - name: Import signing assets (only if secrets are configured)
+        id: signing
+        env:
+          BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+          BUILD_PROVISION_PROFILE_BASE64: ${{ secrets.BUILD_PROVISION_PROFILE_BASE64 }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: |
+          if [ -z "$BUILD_CERTIFICATE_BASE64" ] || [ -z "$BUILD_PROVISION_PROFILE_BASE64" ]; then
+            echo "mode=unsigned" >> "$GITHUB_OUTPUT"; echo "No signing secrets – building an unsigned device IPA."; exit 0
+          fi
+          KC=$RUNNER_TEMP/build.keychain-db
+          echo -n "$BUILD_CERTIFICATE_BASE64" | base64 --decode -o $RUNNER_TEMP/cert.p12
+          echo -n "$BUILD_PROVISION_PROFILE_BASE64" | base64 --decode -o $RUNNER_TEMP/profile.mobileprovision
+          security create-keychain -p "$KEYCHAIN_PASSWORD" $KC
+          security set-keychain-settings -lut 21600 $KC
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" $KC
+          security import $RUNNER_TEMP/cert.p12 -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k $KC
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" $KC >/dev/null
+          security list-keychain -d user -s $KC
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          UUID=$(security cms -D -i $RUNNER_TEMP/profile.mobileprovision | plutil -extract UUID raw -)
+          NAME=$(security cms -D -i $RUNNER_TEMP/profile.mobileprovision | plutil -extract Name raw -)
+          cp $RUNNER_TEMP/profile.mobileprovision ~/Library/MobileDevice/Provisioning\ Profiles/$UUID.mobileprovision
+          echo "mode=signed" >> "$GITHUB_OUTPUT"
+          echo "profile=$NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Archive (xcodebuild archive, generic iOS device)
+        working-directory: ios
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -o pipefail
+          if [ "${{ steps.signing.outputs.mode }}" = "signed" ]; then
+            xcodebuild archive -project MangaLayer.xcodeproj -scheme "$SCHEME" -configuration Release \
+              -destination 'generic/platform=iOS' -archivePath build/MangaLayer.xcarchive \
+              DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Manual \
+              PROVISIONING_PROFILE_SPECIFIER="${{ steps.signing.outputs.profile }}" CODE_SIGN_IDENTITY="Apple Distribution" | tee build-archive.log | tail -20
+          else
+            xcodebuild archive -project MangaLayer.xcodeproj -scheme "$SCHEME" -configuration Release \
+              -destination 'generic/platform=iOS' -archivePath build/MangaLayer.xcarchive \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tee build-archive.log | tail -20
+          fi
+          grep -q "ARCHIVE SUCCEEDED" build-archive.log
+          ! grep -E "^.*error:" build-archive.log
+
+      - name: Export IPA
+        working-directory: ios
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          EXPORT_METHOD: ${{ secrets.EXPORT_METHOD }}
+        run: |
+          mkdir -p build/ipa
+          if [ "${{ steps.signing.outputs.mode }}" = "signed" ]; then
+            cat > build/ExportOptions.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>${EXPORT_METHOD:-release-testing}</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>provisioningProfiles</key><dict><key>$BUNDLE_ID</key><string>${{ steps.signing.outputs.profile }}</string></dict>
+          </dict></plist>
+          PLIST
+            xcodebuild -exportArchive -archivePath build/MangaLayer.xcarchive -exportOptionsPlist build/ExportOptions.plist -exportPath build/ipa
+            mv build/ipa/*.ipa build/ipa/MangaLayer.ipa
+          else
+            # exportArchive requires a signing identity; without one, package the archived .app as Payload/
+            cd build && rm -rf Payload && mkdir Payload
+            cp -R MangaLayer.xcarchive/Products/Applications/MangaLayer.app Payload/
+            ditto -c -k --sequesterRsrc --keepParent Payload ipa/MangaLayer-unsigned.ipa
+          fi
+          ls -lh ipa
+
+      - name: Validate IPA
+        working-directory: ios
+        run: |
+          IPA=$(ls build/ipa/*.ipa | head -1)
+          ../scripts/validate_ipa.sh "$IPA" "$BUNDLE_ID" "${{ steps.signing.outputs.mode }}"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MangaLayer-ipa-${{ steps.signing.outputs.mode }}
+          path: ios/build/ipa/*.ipa
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="ios-build-${GITHUB_RUN_NUMBER}"
+          IPA=$(ls ios/build/ipa/*.ipa | head -1)
+          gh release create "$TAG" "$IPA" --title "MangaLayer iOS build #${GITHUB_RUN_NUMBER} (${{ steps.signing.outputs.mode }})" \
+            --notes "Automated device build from ${GITHUB_SHA}. Mode: ${{ steps.signing.outputs.mode }}. Validated: Payload, bundle id ${BUNDLE_ID}, arm64 iOS-device executable." \
+            || gh release upload "$TAG" "$IPA" --clobber
+
+      - name: Upload logs and test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build-logs
+          path: |
+            ios/build-test.log
+            ios/build-archive.log
+            ios/build/Tests.xcresult
+          if-no-files-found: ignore
+
+      - name: Clean up keychain
+        if: always()
+        run: security delete-keychain $RUNNER_TEMP/build.keychain-db 2>/dev/null || true
