@@ -131,7 +131,10 @@ def assign_ownership(sem: SemanticMap, wanted: Optional[set[str]], detail: str) 
         if cand.any():
             d = dists[:, cand]  # parts x pixels (owned is sorted front-first)
             dmin = d.min(axis=0)
-            ok = (d <= dmin[None, :] + 3) & (d <= 10)
+            # tolerance grows with the local stroke width so a thick outline goes to one owner
+            half = ndimage.maximum_filter(ndimage.distance_transform_edt(sem.lines), size=7)[cand]
+            tol = 3 + 2 * half
+            ok = (d <= dmin[None, :] + tol[None, :]) & (d <= 10 + 2 * half[None, :])
             first = np.argmax(ok, axis=0)
             has = ok.any(axis=0)
             ys, xs = np.nonzero(cand)

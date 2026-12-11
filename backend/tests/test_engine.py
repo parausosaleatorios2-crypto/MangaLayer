@@ -98,6 +98,14 @@ def test_C_face_without_eyes(char, full):
     assert (lum[eyes] < 120).mean() < 0.01
     # mouth & eyebrows kept in this variant
     assert (face.alpha[gt["mouth"]] > 0).all()
+    assert (face.rgba[gt["eyebrows"][0], :3].mean(axis=1) < 100).mean() > 0.9
+    # forehead redrawn under the bangs: no outline remnants of the hair left on the skin
+    base = by_name(full, "Rosto")
+    strip = np.zeros(gt["bangs"].shape, bool)
+    strip[100:150, 190:322] = True
+    dark = (base.rgba[:, :, :3].mean(axis=2) < 150) & (base.alpha > 0) & strip
+    RESULTS["C_forehead_dark_px"] = int(dark.sum())
+    assert dark.sum() == 0
 
 
 # ---------------------------------------------------------------- D: hair separation

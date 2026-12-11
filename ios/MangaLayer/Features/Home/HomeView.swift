@@ -123,6 +123,9 @@ struct HomeView: View {
                 EmptyState(icon: "photo.on.rectangle.angled", title: "Nenhum projeto ainda",
                            message: "Seus projetos aparecem aqui. A arte original nunca é sobrescrita.")
                     .frame(maxWidth: .infinity)
+                PrimaryButton(title: "Abrir projeto de exemplo", icon: "wand.and.stars.inverse", style: .quiet) {
+                    if let rec = try? app.createDemoProject() { app.openProject = rec }
+                }
             } else {
                 ForEach(app.store.projects.prefix(4)) { p in ProjectRow(project: p) }
             }

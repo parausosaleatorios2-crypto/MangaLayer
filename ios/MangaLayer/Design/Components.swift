@@ -37,6 +37,7 @@ struct PrimaryButton: View {
                 } else if let icon {
                     Image(systemName: icon).font(.system(size: 15, weight: .semibold))
                         .contentTransition(.symbolEffect(.replace))
+                        .accessibilityHidden(true)
                 }
                 Text(title).font(ML.Typo.headline)
             }
@@ -74,6 +75,7 @@ struct PrimaryButton: View {
 struct IconButton: View {
     let icon: String
     var label: String = ""
+    var a11y: String? = nil
     var active: Bool = false
     var tint: Color = ML.Palette.accent
     let action: () -> Void
@@ -99,7 +101,7 @@ struct IconButton: View {
             }
         }
         .buttonStyle(PressableStyle(scale: 0.9))
-        .accessibilityLabel(label.isEmpty ? icon : label)
+        .accessibilityLabel(a11y ?? (label.isEmpty ? icon : label))
     }
 }
 
@@ -114,7 +116,7 @@ struct Chip: View {
 
     var body: some View {
         let content = HStack(spacing: 6) {
-            if let icon { Image(systemName: icon).font(.system(size: 11, weight: .semibold)) }
+            if let icon { Image(systemName: icon).font(.system(size: 11, weight: .semibold)).accessibilityHidden(true) }
             Text(text).font(ML.Typo.caption)
         }
         .padding(.horizontal, 12).padding(.vertical, 8)

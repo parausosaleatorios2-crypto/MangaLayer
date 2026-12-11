@@ -40,14 +40,28 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.mangalayer.studio.tests
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/MangaLayer.app/MangaLayer"
         BUNDLE_LOADER: "$(TEST_HOST)"
+  MangaLayerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: MangaLayerUITests
+    dependencies:
+      - target: MangaLayer
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.mangalayer.studio.uitests
+        TEST_TARGET_NAME: MangaLayer
 schemes:
   MangaLayer:
     build:
       targets:
         MangaLayer: all
         MangaLayerTests: [test]
+        MangaLayerUITests: [test]
     test:
       targets:
         - MangaLayerTests
+        - MangaLayerUITests
     archive:
       config: Release

@@ -95,7 +95,7 @@ struct EditorView: View {
 
     private var topBar: some View {
         HStack(spacing: 10) {
-            IconButton(icon: "xmark") {
+            IconButton(icon: "xmark", a11y: "Fechar editor") {
                 model.save()
                 app.store.reload()
                 app.openProject = nil
@@ -105,8 +105,8 @@ struct EditorView: View {
                 Text("\(model.layers.count) camadas • \(model.width)×\(model.height)").font(ML.Typo.caption).foregroundStyle(ML.Palette.textDim)
             }
             Spacer()
-            IconButton(icon: "arrow.uturn.backward") { model.undo() }.disabled(!model.canUndo).opacity(model.canUndo ? 1 : 0.4)
-            IconButton(icon: "arrow.uturn.forward") { model.redo() }.disabled(!model.canRedo).opacity(model.canRedo ? 1 : 0.4)
+            IconButton(icon: "arrow.uturn.backward", a11y: "Desfazer") { model.undo() }.disabled(!model.canUndo).opacity(model.canUndo ? 1 : 0.4)
+            IconButton(icon: "arrow.uturn.forward", a11y: "Refazer") { model.redo() }.disabled(!model.canRedo).opacity(model.canRedo ? 1 : 0.4)
             Menu {
                 Button { sheet = .analysis } label: { Label("Analisar e decompor", systemImage: "sparkles") }
                 Button { sheet = .assistant } label: { Label("Assistente de IA", systemImage: "text.bubble") }

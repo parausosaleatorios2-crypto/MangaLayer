@@ -27,6 +27,24 @@ final class AppState {
     }
     var openProject: ProjectRecord?
 
+    init() {
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-mlResetOnboarding") { onboarded = false }
+        if args.contains("-mlDemo") {
+            onboarded = true
+            mode = .device
+            if let rec = try? createDemoProject() { openProject = rec }
+        }
+    }
+
+    /// Example project: an original procedurally drawn character shipped with the app.
+    @discardableResult
+    func createDemoProject() throws -> ProjectRecord {
+        guard let url = Bundle.main.url(forResource: "demo_character", withExtension: "png"),
+              let data = try? Data(contentsOf: url), let img = RGBAImage(pngData: data) else { throw EngineError.invalidImage }
+        return try store.create(name: "Projeto de exemplo", image: img)
+    }
+
     /// Effective mode: falls back to on-device when the server is not configured.
     var effectiveMode: ProcessingMode { mode == .server && APIClient.shared.isConfigured ? .server : .device }
 

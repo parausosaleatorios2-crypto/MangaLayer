@@ -59,6 +59,7 @@ jobs:
           TEST_RUNNER_ML_BACKEND_URL: http://127.0.0.1:8000
           TEST_RUNNER_ML_BACKEND_KEY: ${{ env.ML_KEY }}
         run: |
+          export TEST_RUNNER_ML_SHOTS="$PWD/build/shots"
           UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in sorted(d.items(), reverse=True) if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
           echo "Simulator $UDID"
           set -o pipefail
@@ -174,6 +175,14 @@ jobs:
             ios/build-archive.log
             ios/build/Tests.xcresult
             ${{ runner.temp }}/backend.log
+          if-no-files-found: ignore
+
+      - name: Upload UI screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots
+          path: ios/build/shots
           if-no-files-found: ignore
 
       - name: Clean up keychain
