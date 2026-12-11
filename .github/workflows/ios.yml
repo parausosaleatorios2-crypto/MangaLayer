@@ -161,9 +161,11 @@ jobs:
         run: |
           TAG="ios-build-${GITHUB_RUN_NUMBER}"
           IPA=$(ls ios/build/ipa/*.ipa | head -1)
-          gh release create "$TAG" "$IPA" --title "MangaLayer iOS build #${GITHUB_RUN_NUMBER} (${{ steps.signing.outputs.mode }})" \
+          ASSETS="$IPA"
+          if [ -d ios/build/shots ]; then (cd ios/build && zip -qr ui-screenshots.zip shots) && ASSETS="$ASSETS ios/build/ui-screenshots.zip"; fi
+          gh release create "$TAG" $ASSETS --title "MangaLayer iOS build #${GITHUB_RUN_NUMBER} (${{ steps.signing.outputs.mode }})" \
             --notes "Automated device build from ${GITHUB_SHA}. Mode: ${{ steps.signing.outputs.mode }}. Validated: Payload, bundle id ${BUNDLE_ID}, arm64 iOS-device executable." \
-            || gh release upload "$TAG" "$IPA" --clobber
+            || gh release upload "$TAG" $ASSETS --clobber
 
       - name: Upload logs and test results
         if: always()
