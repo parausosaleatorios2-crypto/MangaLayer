@@ -26,3 +26,8 @@
 - **CI:**
   - Backend no Ubuntu.
   - iOS no macOS 15 com Xcode 26.3: testes unitários e de integração com o backend real rodando no runner, UI tests com screenshots, archive para dispositivo, IPA, validação e Release.
+- **Bug encontrado pelos testes de integração:** baixar ~28 PNGs de camadas em paralelo, mais o polling, estourava o limite de 120 req/min (HTTP 429). Correções:
+  - os arquivos de resultado ganharam um orçamento próprio, 10× maior;
+  - o 429 agora traz `Retry-After`;
+  - o cliente iOS faz backoff, limita a 6 downloads simultâneos e consulta o progresso a cada 0,8 s.
+- **Polimento guiado pelos screenshots do CI:** o título do editor e o botão Exportar estavam espremidos, e os rótulos da barra de seleção, truncados.

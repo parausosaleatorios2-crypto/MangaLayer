@@ -17,6 +17,8 @@ As camadas saem prontas para animação, com posição original, ordem (z) e exp
                                                                   └─────────────────────────────────────────┘
 ```
 
+![Telas do app (screenshots reais dos UI tests no CI)](docs/images/app_screens.png)
+
 ## Instalar o app (IPA)
 
 1. Baixe o `.ipa` mais recente em **Releases** (`ios-build-N`) ou em **Actions → iOS – test, archive, IPA → Artifacts**.

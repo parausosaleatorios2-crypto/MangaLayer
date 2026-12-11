@@ -32,6 +32,8 @@ A imagem de teste é um personagem cel-shaded desenhado proceduralmente (`backen
 | `BackendIntegrationTests` (3) | O `APIClient` **do app** contra o backend real no runner: health, capabilities, upload, job decompose com progresso, download das camadas, olho direito na posição original, variação "Rosto sem olhos", recomposição no aparelho = original (diferença ≤ 2), PSD gerado no aparelho; toque via API; plano PT. O `EditorModel` roda a decomposição pelo servidor, salva localmente e o Desfazer restaura | ✅ |
 | `MangaLayerUITests` (2) | Onboarding → início → projetos → ajustes ("Testar conexão" sem servidor mostra orientação) → novo projeto (Fotos e Arquivos). No editor com projeto de exemplo: a análise de IA abre; fechar; ferramenta Toque IA; toque no canvas mostra a barra de seleção; Expandir; Extrair (alerta, nome) cria a 2ª camada na lista; Pincel mostra o controle de tamanho; Desfazer e Refazer; Exportar abre a folha de compartilhamento | ✅ |
 
+Os screenshots reais da execução (onboarding, início, projetos, ajustes, importação, análise, editor, seleção por toque, camada extraída, exportação e compartilhamento) vão anexados a cada Release como `ui-screenshots.zip`.
+
 ## IPA
 
 `scripts/validate_ipa.sh` em todas as execuções:
