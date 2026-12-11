@@ -26,10 +26,13 @@ def client(tmp_path_factory):
     os.environ["MANGALAYER_API_KEYS"] = f"{KEY_A},{KEY_B}"
     os.environ["MANGALAYER_DATA_DIR"] = str(tmp_path_factory.mktemp("data"))
     os.environ["MANGALAYER_WORKERS"] = "2"
+    os.environ["MANGALAYER_RATE_PER_MIN"] = "100000"  # polling in tests; limiter tested separately
     import mangalayer.api as api
 
     importlib.reload(api)
-    return TestClient(api.app)
+    c = TestClient(api.app)
+    c.api = api
+    return c
 
 
 def H(key=KEY_A):
@@ -154,3 +157,16 @@ def test_plan_and_delete(client, project):
     p = client.post("/v1/projects", headers=H(), files={"file": ("c.png", png(img), "image/png")}).json()
     assert client.delete(f"/v1/projects/{p['id']}", headers=H()).status_code == 204
     assert client.get(f"/v1/projects/{p['id']}/files/original.png", headers=H()).status_code == 404
+
+
+def test_rate_limit(client):
+    api = client.api
+    old = api.settings.rate_per_minute
+    api.settings.rate_per_minute = 3
+    api._hits.clear()
+    try:
+        codes = [client.get("/v1/capabilities", headers=H(KEY_B)).status_code for _ in range(5)]
+        assert codes[:3] == [200, 200, 200] and codes[3] == 429
+    finally:
+        api.settings.rate_per_minute = old
+        api._hits.clear()
