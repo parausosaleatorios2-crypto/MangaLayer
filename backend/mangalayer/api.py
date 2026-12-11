@@ -37,7 +37,7 @@ if settings.cors_origins:
 _hits: dict[str, deque] = defaultdict(deque)
 
 
-def owner_of(authorization: Optional[str] = Header(default=None)) -> str:
+def _authenticate(authorization: Optional[str], bucket: str, limit: int) -> str:
     if not settings.api_key_hashes:
         raise HTTPException(503, "servidor sem chaves configuradas (MANGALAYER_API_KEYS)")
     if not authorization or not authorization.lower().startswith("bearer "):
@@ -45,15 +45,25 @@ def owner_of(authorization: Optional[str] = Header(default=None)) -> str:
     digest = hashlib.sha256(authorization[7:].strip().encode()).hexdigest()
     for h, owner in settings.api_key_hashes.items():
         if hmac.compare_digest(h, digest):
-            q = _hits[owner]
+            q = _hits[f"{bucket}:{owner}"]
             now = time.time()
             while q and now - q[0] > 60:
                 q.popleft()
-            if len(q) >= settings.rate_per_minute:
-                raise HTTPException(429, "limite de requisições atingido", headers={"Retry-After": "30"})
+            if len(q) >= limit:
+                retry = max(1, int(60 - (now - q[0])) + 1)
+                raise HTTPException(429, "limite de requisições atingido", headers={"Retry-After": str(retry)})
             q.append(now)
             return owner
     raise HTTPException(401, "token inválido", headers={"WWW-Authenticate": "Bearer"})
+
+
+def owner_of(authorization: Optional[str] = Header(default=None)) -> str:
+    return _authenticate(authorization, "api", settings.rate_per_minute)
+
+
+def owner_files(authorization: Optional[str] = Header(default=None)) -> str:
+    """Result files (layer PNGs) have their own, larger budget: one decomposition = dozens of files."""
+    return _authenticate(authorization, "files", settings.rate_per_minute * 10)
 
 
 @app.exception_handler(StorageError)
@@ -102,7 +112,7 @@ def delete_project(pid: str, owner: str = Depends(owner_of)):
 
 
 @app.get("/v1/projects/{pid}/files/{path:path}")
-def project_file(pid: str, path: str, owner: str = Depends(owner_of)):
+def project_file(pid: str, path: str, owner: str = Depends(owner_files)):
     f = storage.safe_file(owner, pid, path)
     media = {"png": "image/png", "json": "application/json"}.get(f.suffix.lstrip("."), "application/octet-stream")
     return FileResponse(f, media_type=media)

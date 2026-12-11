@@ -167,6 +167,11 @@ def test_rate_limit(client):
     try:
         codes = [client.get("/v1/capabilities", headers=H(KEY_B)).status_code for _ in range(5)]
         assert codes[:3] == [200, 200, 200] and codes[3] == 429
+        r = client.get("/v1/capabilities", headers=H(KEY_B))
+        assert r.status_code == 429 and int(r.headers["Retry-After"]) >= 1
+        # result files use a separate, 10x larger budget (a decomposition yields dozens of PNGs)
+        files = client.get("/v1/projects/0123456789abcdef/files/x.png", headers=H(KEY_B)).status_code
+        assert files == 404
     finally:
         api.settings.rate_per_minute = old
         api._hits.clear()

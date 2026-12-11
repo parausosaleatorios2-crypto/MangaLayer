@@ -167,9 +167,17 @@ final class APIClient {
         return r
     }
 
-    private func send(_ r: URLRequest) async throws -> Data {
+    private func send(_ r: URLRequest, attempt: Int = 0) async throws -> Data {
         let (data, resp) = try await session.data(for: r)
-        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        let http = resp as? HTTPURLResponse
+        let code = http?.statusCode ?? 0
+        // rate limited / temporarily unavailable: honour Retry-After with capped backoff
+        if (code == 429 || code == 503) && attempt < 4 {
+            let hinted = Double(http?.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 0
+            let wait = min(20, max(hinted, pow(2, Double(attempt))))
+            try await Task.sleep(for: .seconds(wait))
+            return try await send(r, attempt: attempt + 1)
+        }
         guard (200..<300).contains(code) else {
             let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["detail"] as? String ?? String(data: data.prefix(200), encoding: .utf8) ?? ""
             throw APIError.http(code, msg)
@@ -241,7 +249,7 @@ final class APIClient {
     func waitFor(_ job: ServerJob, onUpdate: @escaping @MainActor (ServerJob) -> Void) async throws -> ServerJob {
         var current = job
         while !current.isTerminal {
-            try await Task.sleep(for: .milliseconds(450))
+            try await Task.sleep(for: .milliseconds(800))
             if Task.isCancelled { await cancel(job.id); throw APIError.cancelled }
             current = try await self.job(job.id)
             let snapshot = current
@@ -257,7 +265,10 @@ final class APIClient {
         guard let man = job.result?["manifest"]?.decode(ServerManifest.self) else { throw APIError.decoding }
         var out: [LayerItem] = []
         try await withThrowingTaskGroup(of: (Int, LayerItem?).self) { group in
-            for (i, e) in man.layers.enumerated() {
+            var tmp: [(Int, LayerItem)] = []
+            var next = 0
+            func enqueue(_ i: Int) {
+                let e = man.layers[i]
                 group.addTask {
                     guard let url = e.url else { return (i, nil) }
                     let data = try await self.file(project: project, path: url)
@@ -268,8 +279,11 @@ final class APIClient {
                     return (i, item)
                 }
             }
-            var tmp: [(Int, LayerItem)] = []
-            for try await (i, item) in group { if let item { tmp.append((i, item)) } }
+            while next < min(6, man.layers.count) { enqueue(next); next += 1 }   // at most 6 downloads in flight
+            while let (i, item) = try await group.next() {
+                if let item { tmp.append((i, item)) }
+                if next < man.layers.count { enqueue(next); next += 1 }
+            }
             out = tmp.sorted { $0.0 < $1.0 }.map(\.1)
         }
         return out
