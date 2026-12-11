@@ -37,8 +37,27 @@ jobs:
         working-directory: ios
         run: xcodebuild -resolvePackageDependencies -project MangaLayer.xcodeproj -scheme "$SCHEME"
 
-      - name: Run unit tests (iOS Simulator)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Start the MangaLayer backend locally (for app <-> API integration tests)
+        working-directory: backend
+        run: |
+          pip install -q -r requirements.txt
+          KEY=$(python3 -c "import secrets;print(secrets.token_urlsafe(32))")
+          echo "::add-mask::$KEY"
+          echo "ML_KEY=$KEY" >> "$GITHUB_ENV"
+          MANGALAYER_API_KEYS="$KEY" MANGALAYER_DATA_DIR="$RUNNER_TEMP/mldata" MANGALAYER_WORKERS=2 \
+            nohup python3 -m uvicorn mangalayer.api:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/backend.log" 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/v1/health && break; sleep 1; done
+          curl -sf http://127.0.0.1:8000/v1/health
+
+      - name: Run unit + integration tests (iOS Simulator)
         working-directory: ios
+        env:
+          TEST_RUNNER_ML_BACKEND_URL: http://127.0.0.1:8000
+          TEST_RUNNER_ML_BACKEND_KEY: ${{ env.ML_KEY }}
         run: |
           UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in sorted(d.items(), reverse=True) if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
           echo "Simulator $UDID"
@@ -154,6 +173,7 @@ jobs:
             ios/build-test.log
             ios/build-archive.log
             ios/build/Tests.xcresult
+            ${{ runner.temp }}/backend.log
           if-no-files-found: ignore
 
       - name: Clean up keychain

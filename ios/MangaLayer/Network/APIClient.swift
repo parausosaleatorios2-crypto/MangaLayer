@@ -131,6 +131,9 @@ enum APIError: LocalizedError {
 final class APIClient {
     static let shared = APIClient()
     private let session: URLSession
+    /// Test / preview injection (never persisted).
+    var overrideBaseURL: URL?
+    var overrideKey: String?
 
     init() {
         let cfg = URLSessionConfiguration.default
@@ -142,16 +145,19 @@ final class APIClient {
     }
 
     var baseURL: URL? {
+        if let overrideBaseURL { return overrideBaseURL }
         guard let s = UserDefaults.standard.string(forKey: "serverURL")?.trimmingCharacters(in: .whitespaces), !s.isEmpty else { return nil }
         return URL(string: s.hasSuffix("/") ? String(s.dropLast()) : s)
     }
 
-    var isConfigured: Bool { baseURL != nil && !(Keychain.get("apiKey") ?? "").isEmpty }
+    private var apiKey: String? { overrideKey ?? Keychain.get("apiKey") }
+
+    var isConfigured: Bool { baseURL != nil && !(apiKey ?? "").isEmpty }
 
     private func request(_ path: String, method: String = "GET", body: Data? = nil, contentType: String? = "application/json") throws -> URLRequest {
-        guard let base = baseURL, let key = Keychain.get("apiKey"), !key.isEmpty else { throw APIError.notConfigured }
+        guard let base = baseURL, let key = apiKey, !key.isEmpty else { throw APIError.notConfigured }
         let host = base.host ?? ""
-        let local = host == "localhost" || host.hasSuffix(".local") || host.hasPrefix("192.168.") || host.hasPrefix("10.") || host.hasPrefix("172.")
+        let local = host == "localhost" || host == "127.0.0.1" || host.hasSuffix(".local") || host.hasPrefix("192.168.") || host.hasPrefix("10.") || host.hasPrefix("172.")
         if base.scheme != "https" && !local { throw APIError.insecureURL }
         var r = URLRequest(url: base.appendingPathComponent(path))
         r.httpMethod = method
