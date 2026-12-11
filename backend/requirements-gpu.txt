@@ -1,0 +1,9 @@
+# Optional GPU providers (install on the inference worker, not in the iOS build)
+-r requirements.txt
+torch>=2.5.1
+torchvision>=0.20.1
+sam2>=1.1.0              # SAM 2.1 (Apache-2.0)
+transformers>=4.44       # Grounding DINO (Apache-2.0)
+psd-tools>=1.9           # reading See-through PSD output
+# LaMa: download a TorchScript big-lama.pt and set MANGALAYER_LAMA_CHECKPOINT
+# See-through: clone shitagaki-lab/see-through in its own env and set SEETHROUGH_DIR / SEETHROUGH_PYTHON

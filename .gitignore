@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+backend/data/
+backend/deploy/.env
+backend/deploy/models/
+*.p12
+*.mobileprovision
+*.cer
+build/
+DerivedData/
+ios/*.xcodeproj/
+xcuserdata/
+.DS_Store

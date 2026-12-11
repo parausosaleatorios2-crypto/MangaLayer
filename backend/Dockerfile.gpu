@@ -1,0 +1,15 @@
+# GPU worker: SAM 2.1 + LaMa + Grounding DINO (+ optional See-through checkout)
+FROM pytorch/pytorch:2.8.0-cuda12.8-cudnn9-runtime
+ENV PYTHONUNBUFFERED=1 MANGALAYER_DATA_DIR=/data \
+    MANGALAYER_SEGMENTER=sam2 MANGALAYER_INPAINTER=lama MANGALAYER_DETECTOR=grounding-dino \
+    MANGALAYER_LAMA_CHECKPOINT=/models/big-lama.pt HF_HOME=/models/hf
+RUN apt-get update && apt-get install -y --no-install-recommends git libgl1 libglib2.0-0 && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY requirements.txt requirements-gpu.txt ./
+RUN pip install --no-cache-dir -r requirements-gpu.txt
+COPY mangalayer ./mangalayer
+# See-through (optional, heavy): mount a prepared checkout at /opt/see-through and set
+#   MANGALAYER_ANALYZER=seethrough SEETHROUGH_DIR=/opt/see-through SEETHROUGH_PYTHON=/opt/see-through/.venv/bin/python
+VOLUME ["/data", "/models"]
+EXPOSE 8000
+CMD ["uvicorn", "mangalayer.api:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
