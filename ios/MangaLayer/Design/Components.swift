@@ -96,9 +96,10 @@ struct IconButton: View {
                     .foregroundStyle(active ? tint : ML.Palette.text)
                 if !label.isEmpty {
                     Text(label).font(.system(size: 10, weight: .medium)).foregroundStyle(active ? tint : ML.Palette.textDim)
-                        .lineLimit(1)
+                        .lineLimit(1).fixedSize()
                 }
             }
+            .frame(minWidth: label.isEmpty ? nil : 58)
         }
         .buttonStyle(PressableStyle(scale: 0.9))
         .accessibilityLabel(a11y ?? (label.isEmpty ? icon : label))

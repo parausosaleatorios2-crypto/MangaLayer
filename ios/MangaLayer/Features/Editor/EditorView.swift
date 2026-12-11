@@ -101,10 +101,12 @@ struct EditorView: View {
                 app.openProject = nil
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(model.project.name).font(ML.Typo.headline).lineLimit(1)
+                Text(model.project.name).font(ML.Typo.headline).lineLimit(1).minimumScaleFactor(0.8)
                 Text("\(model.layers.count) camadas • \(model.width)×\(model.height)").font(ML.Typo.caption).foregroundStyle(ML.Palette.textDim)
+                    .lineLimit(1).minimumScaleFactor(0.8)
             }
-            Spacer()
+            .layoutPriority(1)
+            Spacer(minLength: 4)
             IconButton(icon: "arrow.uturn.backward", a11y: "Desfazer") { model.undo() }.disabled(!model.canUndo).opacity(model.canUndo ? 1 : 0.4)
             IconButton(icon: "arrow.uturn.forward", a11y: "Refazer") { model.redo() }.disabled(!model.canRedo).opacity(model.canRedo ? 1 : 0.4)
             Menu {
@@ -119,28 +121,30 @@ struct EditorView: View {
                     .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.04)))
             }
             Button { sheet = .export } label: {
-                Label("Exportar", systemImage: "square.and.arrow.up").font(ML.Typo.caption)
-                    .padding(.horizontal, 12).frame(height: 40)
+                Image(systemName: "square.and.arrow.up").font(.system(size: 17, weight: .semibold))
+                    .frame(width: 44, height: 40)
                     .background(ML.accentGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .foregroundStyle(.white)
             }
             .buttonStyle(PressableStyle())
+            .accessibilityLabel("Exportar")
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background(ML.Palette.graphite)
     }
 
     private var selectionBar: some View {
-        HStack(spacing: 8) {
-            Text("\(model.selection.count) px").font(ML.Typo.mono).foregroundStyle(ML.Palette.textDim)
-            Spacer()
-            IconButton(icon: "minus.circle", label: "Contrair") { model.adjustSelection(-1) }
-            IconButton(icon: "plus.circle", label: "Expandir") { model.adjustSelection(1) }
-            IconButton(icon: "wand.and.stars", label: "Redesenhar", tint: ML.Palette.signal) { sheet = .reconstruction }
-            IconButton(icon: "square.on.square.dashed", label: "Extrair", active: true) { askExtract = true }
-            IconButton(icon: "xmark.circle", label: "Limpar") { model.clearSelection() }
+        VStack(spacing: 6) {
+            Text("Seleção: \(model.selection.count) px").font(ML.Typo.mono).foregroundStyle(ML.Palette.textDim)
+            HStack(spacing: 4) {
+                IconButton(icon: "minus.circle", label: "Contrair") { model.adjustSelection(-1) }
+                IconButton(icon: "plus.circle", label: "Expandir") { model.adjustSelection(1) }
+                IconButton(icon: "wand.and.stars", label: "Redesenhar", tint: ML.Palette.signal) { sheet = .reconstruction }
+                IconButton(icon: "square.on.square.dashed", label: "Extrair", active: true) { askExtract = true }
+                IconButton(icon: "xmark.circle", label: "Limpar") { model.clearSelection() }
+            }
         }
-        .padding(10)
+        .padding(.horizontal, 8).padding(.vertical, 10)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .padding(10)
     }
